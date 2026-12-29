@@ -10,8 +10,10 @@
          the document pickers. No INTERNET permission: scan fitting is local,
          and the desktop control channel is not built on Android. -->
     <application
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="SurfaceCraft"
-        android:extractNativeLibs="false"
+        android:extractNativeLibs="true"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
 
         <!-- Configuration changes the app handles itself (by resizing), so

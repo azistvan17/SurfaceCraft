@@ -473,6 +473,37 @@ mod android {
         android_logger::init_once(
             android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("SurfaceCraft"),
         );
+        // A panic on the UI thread otherwise dies silently in logcat under
+        // the runtime's tag; name it ours so a failed start is diagnosable.
+        std::panic::set_hook(Box::new(|info| {
+            log::error!("SurfaceCraft panicked: {info}");
+        }));
+        log::info!("SurfaceCraft starting");
+        // The kernel wants an 8 MiB stack (the wasm build links one in);
+        // NativeActivity's own thread stack is not guaranteed that much, and
+        // a stack overflow there kills the process before the first frame.
+        // Run the whole app on a thread with room to spare.
+        let joined = std::thread::Builder::new()
+            .name("surfacecraft-main".to_string())
+            .stack_size(64 * 1024 * 1024)
+            .spawn(move || run_inner(app));
+        match joined {
+            Ok(handle) => {
+                let _ = handle.join();
+            }
+            Err(e) => log::error!("SurfaceCraft could not spawn its main thread: {e}"),
+        }
+        // The activity ended; winit's event loop cannot start again in this
+        // process, so end it and let the next launch start fresh. `_exit`
+        // skips destructors other threads may still be using.
+        #[allow(unsafe_code)]
+        // SAFETY: `_exit` takes no pointers and never returns.
+        unsafe {
+            libc::_exit(0)
+        }
+    }
+
+    fn run_inner(app: AndroidApp) {
         let data = app.internal_data_path();
         let activity = app.activity_as_ptr();
         let options = eframe::NativeOptions {
@@ -509,14 +540,6 @@ mod android {
         );
         if let Err(e) = result {
             log::error!("SurfaceCraft could not start: {e}");
-        }
-        // The activity ended; winit's event loop cannot start again in this
-        // process, so end it and let the next launch start fresh. `_exit`
-        // skips destructors other threads may still be using.
-        #[allow(unsafe_code)]
-        // SAFETY: `_exit` takes no pointers and never returns.
-        unsafe {
-            libc::_exit(0)
         }
     }
 }

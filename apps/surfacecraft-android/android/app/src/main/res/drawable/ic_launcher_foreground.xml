@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon foreground: a wireframe surface patch (grid over a curved
+     sheet), drawn for this port. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group>
+        <path
+            android:strokeColor="#4DA3FF"
+            android:strokeWidth="3"
+            android:fillColor="#00000000"
+            android:pathData="M24,68 C40,44 68,44 84,68 L84,78 C68,56 40,56 24,78 Z" />
+        <path
+            android:strokeColor="#9FD0FF"
+            android:strokeWidth="2"
+            android:fillColor="#00000000"
+            android:pathData="M24,68 C40,44 68,44 84,68 M36,58 C48,48 60,48 72,58 M40,52 L40,68 M54,47 L54,64 M68,52 L68,68" />
+        <path
+            android:fillColor="#FFB040"
+            android:pathData="M54,40 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+    </group>
+</vector>
