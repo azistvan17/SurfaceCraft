@@ -57,6 +57,12 @@ impl SurfaceCraftApp {
             if scroll != 0.0 {
                 self.camera.zoom(f64::from(scroll));
             }
+            // Pinch (touch): egui reports the frame's zoom factor; the same
+            // exponential the scroll wheel uses, so 2x pinch = 2x closer.
+            let pinch = ui.input(|i| i.zoom_delta());
+            if pinch > 0.0 && (pinch - 1.0).abs() > f32::EPSILON {
+                self.camera.zoom(f64::from(pinch.ln()) / 0.002);
+            }
         }
         // the view cube
         if resp.clicked_by(Primary)

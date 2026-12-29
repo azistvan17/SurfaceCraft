@@ -19,6 +19,7 @@ const LAYERS: &[(&str, u8)] = &[
     ("surfacecraft", 6),
     ("surfacecraft-cli", 6),
     ("surfacecraft-web", 6),
+    ("surfacecraft-android", 6),
 ];
 
 /// Within a layer, a crate may depend only on crates listed before it here.

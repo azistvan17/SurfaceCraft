@@ -18,7 +18,7 @@ pub mod assistant;
 pub mod brep;
 pub mod camera;
 pub mod command_panel;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
 pub mod control;
 pub mod deviation_panel;
 pub mod dock;

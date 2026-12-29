@@ -98,10 +98,13 @@ pub struct SurfaceCraftApp {
     pub(crate) prepared: bool,
     pub(crate) ctx: Option<egui::Context>,
     pub(crate) applied: Option<(crate::theme::Theme, crate::i18n::Lang)>,
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
     pub(crate) control: Option<std::sync::mpsc::Receiver<crate::control::Request>>,
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
     pub(crate) dialogs: craft_dialogs::Dialogs<crate::shell::DialogThen>,
+    /// A file action waiting for the Android activity's document picker.
+    #[cfg(target_os = "android")]
+    pub(crate) file_request: Option<crate::shell::DialogThen>,
     #[cfg(target_arch = "wasm32")]
     pub(crate) inbox: crate::web::Inbox,
 }
@@ -179,10 +182,12 @@ impl SurfaceCraftApp {
             prepared: false,
             ctx: None,
             applied: None,
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
             control: None,
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
             dialogs: craft_dialogs::Dialogs::new(std::sync::Arc::new(|| {})),
+            #[cfg(target_os = "android")]
+            file_request: None,
             #[cfg(target_arch = "wasm32")]
             inbox: Default::default(),
         }
@@ -297,7 +302,7 @@ impl SurfaceCraftApp {
             viewport::install(rs);
             app.gpu = true;
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
         {
             let ctx = cc.egui_ctx.clone();
             app.control = crate::control::start({
@@ -330,6 +335,14 @@ impl SurfaceCraftApp {
             crate::import_units::form_note(self.settings.import_units).filter(|_| id == crate::import_units::IMPORT)
         {
             self.status = note;
+        }
+    }
+
+    /// Opens a command by name (the Android macro board holds ids as
+    /// strings); unknown ids are ignored.
+    pub fn choose_command_named(&mut self, id: &str) {
+        if let Some(spec) = surfacecraft_engine::cmd::find(id) {
+            self.choose_command(spec.id);
         }
     }
 

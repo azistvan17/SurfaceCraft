@@ -12,7 +12,7 @@ publish.workspace = true
 surfacecraft-ui-egui.workspace = true
 # The AccessKit tree: without this feature the window exposes nothing to a screen reader. eframe's
 # defaults include it, but the workspace turns the defaults off (docs/STATUS.md, accessibility).
-eframe = { workspace = true, features = ["accesskit"] }
+eframe = { workspace = true, features = ["accesskit", "x11", "wayland"] }
 craft-window.workspace = true
 egui.workspace = true
 

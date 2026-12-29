@@ -60,6 +60,14 @@ android-properties 0.2.2
     licence: MIT
     source: https://github.com/miklelappo/android-properties
 
+android_log-sys 0.3.2
+    licence: MIT OR Apache-2.0
+    source: https://github.com/rust-mobile/android_log-sys-rs
+
+android_logger 0.15.1
+    licence: MIT OR Apache-2.0
+    source: https://github.com/rust-mobile/android_logger-rs
+
 android_system_properties 0.1.6
     licence: MIT OR Apache-2.0
     source: https://github.com/nical/android_system_properties
@@ -391,6 +399,10 @@ enumflags2_derive 0.7.12
 enumn 0.1.14
     licence: MIT OR Apache-2.0
     source: https://github.com/dtolnay/enumn
+
+env_filter 0.1.4
+    licence: MIT OR Apache-2.0
+    source: https://github.com/rust-cli/env_logger
 
 epaint 0.37.0
     licence: MIT OR Apache-2.0

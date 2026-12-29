@@ -211,7 +211,7 @@ impl SurfaceCraftApp {
         let now = ui.input(|i| i.time);
         self.advance_job(now);
         self.wizard_housekeeping();
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
         {
             self.poll_control();
             self.poll_dialogs();
@@ -319,7 +319,7 @@ impl SurfaceCraftApp {
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
     fn perform_file_action(&mut self, action: AppAction) {
         use craft_dialogs::FileDialog;
         let project = |d: FileDialog| d.filter(t("filter.project"), &["scproj"]);
@@ -347,6 +347,37 @@ impl SurfaceCraftApp {
         }
     }
 
+    /// Android: the activity owns the document pickers; it takes the request
+    /// ([`Self::take_file_request`]) and hands back a local path
+    /// ([`Self::deliver_file_path`]).
+    #[cfg(target_os = "android")]
+    fn perform_file_action(&mut self, action: AppAction) {
+        let selected = self.selected_object;
+        self.file_request = match action {
+            AppAction::Open => Some(DialogThen::OpenProject),
+            AppAction::Save => Some(DialogThen::SaveProject),
+            AppAction::ImportMesh => Some(DialogThen::ImportMesh),
+            AppAction::ImportStep => Some(DialogThen::ImportStep),
+            AppAction::ExportStep => selected.map(DialogThen::ExportStep),
+            AppAction::ExportMesh => selected.map(DialogThen::ExportMesh),
+            _ => None,
+        };
+    }
+
+    /// The file action waiting for the Android document picker, if any.
+    #[cfg(target_os = "android")]
+    pub fn take_file_request(&mut self) -> Option<DialogThen> {
+        self.file_request.take()
+    }
+
+    /// Runs a file action on the local path the Android picker produced
+    /// (an import copy in the app cache, or a staging path to export into
+    /// before the activity copies it to the chosen document).
+    #[cfg(target_os = "android")]
+    pub fn deliver_file_path(&mut self, then: DialogThen, path: &str) {
+        self.handle_dialog_path(then, path.to_string());
+    }
+
     #[cfg(target_arch = "wasm32")]
     fn perform_file_action(&mut self, action: AppAction) {
         let Some(ctx) = self.ctx.clone() else { return };
@@ -359,7 +390,7 @@ impl SurfaceCraftApp {
     }
 
     /// Runs the continuations of the file dialogs that answered since the last frame.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
     fn poll_dialogs(&mut self) {
         use craft_dialogs::Answer;
         // an answer that arrives while a command runs (or a large import waits for its answer)
@@ -378,25 +409,32 @@ impl SurfaceCraftApp {
             };
             let Some(p) = path else { continue };
             let p = p.to_string_lossy().to_string();
-            use crate::jobs::After;
-            match then {
-                DialogThen::OpenProject => {
-                    let _ = self.run_command("doc.open", json!({"path": p}));
-                    self.fit_pending = true;
-                }
-                DialogThen::SaveProject => {
-                    let _ = self.run_command("doc.save", json!({"path": p}));
-                }
-                DialogThen::ImportMesh => self.import_picked_path(&p),
-                DialogThen::ImportStep => {
-                    self.launch("import.step", json!({"path": p}), After::Fit);
-                }
-                DialogThen::ExportStep(id) => {
-                    self.launch("export.step", json!({"objects": [id.0], "path": p}), After::Nothing);
-                }
-                DialogThen::ExportMesh(id) => {
-                    self.launch("mesh.export", json!({"object": id.0, "path": p}), After::Nothing);
-                }
+            self.handle_dialog_path(then, p);
+        }
+    }
+
+    /// What a picked local path is for: the desktop dialogs and the Android
+    /// document picker both end here.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn handle_dialog_path(&mut self, then: DialogThen, p: String) {
+        use crate::jobs::After;
+        match then {
+            DialogThen::OpenProject => {
+                let _ = self.run_command("doc.open", json!({"path": p}));
+                self.fit_pending = true;
+            }
+            DialogThen::SaveProject => {
+                let _ = self.run_command("doc.save", json!({"path": p}));
+            }
+            DialogThen::ImportMesh => self.import_picked_path(&p),
+            DialogThen::ImportStep => {
+                self.launch("import.step", json!({"path": p}), After::Fit);
+            }
+            DialogThen::ExportStep(id) => {
+                self.launch("export.step", json!({"objects": [id.0], "path": p}), After::Nothing);
+            }
+            DialogThen::ExportMesh(id) => {
+                self.launch("mesh.export", json!({"object": id.0, "path": p}), After::Nothing);
             }
         }
     }
@@ -568,9 +606,9 @@ impl SurfaceCraftApp {
 impl eframe::App for SurfaceCraftApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.draw(ui);
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
         self.dialogs.show_pending(Some(frame));
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(any(target_arch = "wasm32", target_os = "android"))]
         let _ = frame;
     }
 

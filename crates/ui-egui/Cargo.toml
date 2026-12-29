@@ -30,6 +30,11 @@ egui_extras.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 pollster.workspace = true
+
+# Desktop only: Android file access goes through the activity's document
+# pickers (apps/surfacecraft-android), and the loopback control channel's
+# discovery file has no home there.
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
 craft-dialogs.workspace = true
 getrandom.workspace = true
 

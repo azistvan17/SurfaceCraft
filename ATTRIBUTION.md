@@ -25,6 +25,8 @@ Policy:
 | xtask/fetch-artec-corpus.sh | SurfaceCraft contributors | this repository (downloads the external test models listed below; contains none of them) | MIT OR Apache-2.0 |
 | xtask/file-size.txt | SurfaceCraft contributors | this repository | MIT OR Apache-2.0 |
 | .github/workflows/release.yml | SurfaceCraft contributors | this repository (release workflow, the Craft launcher asset convention) | MIT OR Apache-2.0 |
+| .github/workflows/android-apk.yml | SurfaceCraft contributors | this repository (Android APK workflow) | MIT OR Apache-2.0 |
+| apps/surfacecraft-android/android/** | SurfaceCraft contributors | this repository (Gradle build, manifest, activity; the Gradle wrapper files are the unmodified Apache-2.0 wrapper from the Gradle project) | MIT OR Apache-2.0; wrapper Apache-2.0 |
 | skills/** | SurfaceCraft contributors | this repository | MIT OR Apache-2.0 |
 | examples/** | SurfaceCraft contributors | this repository | MIT OR Apache-2.0 |
 | apps/surfacecraft-web/index.html | SurfaceCraft contributors | this repository | MIT OR Apache-2.0 |

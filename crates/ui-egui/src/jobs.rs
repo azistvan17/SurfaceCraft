@@ -18,7 +18,9 @@
 use crate::SurfaceCraftApp;
 use crate::i18n::{t, tf};
 use crate::theme::Token;
-use serde_json::{Value, json};
+use serde_json::Value;
+#[cfg(not(target_os = "android"))]
+use serde_json::json;
 use std::sync::Arc;
 use surfacecraft_engine::messages::session as msg;
 use surfacecraft_engine::{EngineError, Job, JobPoll, Session, cmd};
@@ -45,7 +47,7 @@ pub(crate) enum After {
     #[cfg(target_arch = "wasm32")]
     Download(&'static str),
     /// Answer a request of the control channel.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
     Reply(std::sync::mpsc::Sender<Value>),
 }
 
@@ -292,6 +294,7 @@ impl SurfaceCraftApp {
                 }
             }
             #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
             After::Reply(reply) => {
                 let _ = reply.send(match result {
                     Ok(v) => json!({"ok": v}),
@@ -302,13 +305,13 @@ impl SurfaceCraftApp {
     }
 
     /// Feeds this app from a control channel (the desktop app opens one; tests bring their own).
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
     pub fn attach_control(&mut self, requests: std::sync::mpsc::Receiver<crate::control::Request>) {
         self.control = Some(requests);
     }
 
     /// Answers control-channel requests (bridged MCP) between frames.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
     pub fn poll_control(&mut self) {
         // one request at a time: a heavy command runs in the background and the requests behind
         // it wait in the channel until it has answered
