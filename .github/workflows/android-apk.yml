@@ -24,10 +24,15 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      # Not android-actions/setup-android@v3: it tries to install the removed
+      # "tools" package and fails before any code compiles (run #1, 33 s).
+      # The runner already ships the SDK; call its sdkmanager directly, the
+      # same way the SolidCraft Android workflow does.
       - name: Android SDK and NDK
-        uses: android-actions/setup-android@v3
-      - name: Install NDK 29
-        run: sdkmanager "ndk;29.0.14206865" "platforms;android-36" "build-tools;36.0.0"
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
       - name: Rust with the Android target
         uses: dtolnay/rust-toolchain@master
         with:
