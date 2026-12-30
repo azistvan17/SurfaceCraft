@@ -66,7 +66,7 @@ mod android {
         backend: &'static str,
         /// App-private folder, for the boot-state marker.
         data_dir: Option<PathBuf>,
-        first_frame_done: bool,
+        frames_done: u32,
     }
 
     impl Shell {
@@ -399,9 +399,13 @@ mod android {
         }
 
         fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-            if !self.first_frame_done {
-                self.first_frame_done = true;
-                // This backend reached a frame: keep it for the next launch.
+            self.frames_done += 1;
+            if self.frames_done == 2 {
+                // Second frame: the first one, viewport texture included,
+                // actually rendered. Marking ok in the first ui() was too
+                // early - the viewport panicked after it and the fallback
+                // never switched backend.
+                // This backend works: keep it for the next launch.
                 if let Some(dir) = &self.data_dir {
                     let _ = std::fs::write(dir.join("boot-state.txt"), format!("ok:{}", self.backend));
                 }
@@ -628,7 +632,7 @@ mod android {
                     boot_report,
                     backend,
                     data_dir: shell_data,
-                    first_frame_done: false,
+                    frames_done: 0,
                 };
                 boot_log("app created, waiting for first frame");
                 Ok(Box::new(shell))

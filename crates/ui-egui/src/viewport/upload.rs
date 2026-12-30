@@ -4,8 +4,26 @@ use super::*;
 use surfacecraft_geom::Point3;
 use wgpu::util::DeviceExt;
 
+/// Largest offscreen viewport we will allocate, whatever layout/DPI asks
+/// for. A phone reported a 24492 px wide viewport (layout points times a
+/// bogus pixels-per-point), past the Adreno 8192 texture limit, and wgpu
+/// validation panicked. Scale down preserving aspect instead: the blit
+/// stretches it back over the rect, so rendering survives a bad size.
+fn clamped_target_size(size: [u32; 2], max_dimension: u32) -> [u32; 2] {
+    const MAX_PIXELS: f64 = 8_388_608.0; // 8 Mpx: colour+depth stays ~64 MiB
+    let w = f64::from(size[0].max(1));
+    let h = f64::from(size[1].max(1));
+    let max_dimension = f64::from(max_dimension.max(1));
+    let scale = (max_dimension / w.max(h)).min((MAX_PIXELS / (w * h)).sqrt()).min(1.0);
+    [
+        ((w * scale).floor() as u32).clamp(1, max_dimension as u32),
+        ((h * scale).floor() as u32).clamp(1, max_dimension as u32),
+    ]
+}
+
 impl Renderer {
     pub(super) fn ensure_target(&mut self, device: &wgpu::Device, size: [u32; 2]) {
+        let size = clamped_target_size(size, device.limits().max_texture_dimension_2d);
         if self.target.as_ref().is_some_and(|t| t.size == size) {
             return;
         }
@@ -124,5 +142,23 @@ impl Renderer {
                 usage: wgpu::BufferUsages::INDEX,
             })
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clamped_target_size;
+
+    #[test]
+    fn oversized_viewport_is_clamped_preserving_aspect() {
+        // The Honor crash: 24492 px wide against an 8192 texture limit.
+        let size = clamped_target_size([24492, 11000], 8192);
+        assert!(size[0] <= 8192 && size[1] <= 8192, "{size:?}");
+        assert!(u64::from(size[0]) * u64::from(size[1]) <= 8_388_608, "{size:?}");
+        let aspect = f64::from(size[0]) / f64::from(size[1]);
+        assert!((aspect - 24492.0 / 11000.0).abs() < 0.01, "{size:?}");
+        // Normal sizes pass through untouched; zero never reaches wgpu.
+        assert_eq!(clamped_target_size([2232, 1000], 8192), [2232, 1000]);
+        assert_eq!(clamped_target_size([0, 0], 8192), [1, 1]);
     }
 }
