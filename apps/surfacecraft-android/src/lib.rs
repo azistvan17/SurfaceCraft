@@ -532,23 +532,16 @@ mod android {
             boot_log(&format!("PANIC: {info}"));
         }));
         boot_log("SurfaceCraft starting");
-        // The kernel wants an 8 MiB stack (the wasm build links one in);
-        // NativeActivity's own thread stack is not guaranteed that much, and
-        // a stack overflow there kills the process before the first frame.
-        // Run the whole app on a thread with room to spare.
-        let joined = std::thread::Builder::new()
-            .name("surfacecraft-main".to_string())
-            .stack_size(64 * 1024 * 1024)
-            .spawn(move || {
-                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_inner(app))).is_err() {
-                    boot_log("main thread panicked; see PANIC line above");
-                }
-            });
-        match joined {
-            Ok(handle) => {
-                let _ = handle.join();
-            }
-            Err(e) => log::error!("SurfaceCraft could not spawn its main thread: {e}"),
+        // The event loop must run on the NativeActivity main thread:
+        // android-activity panics ("poll events from non-main thread", seen
+        // in boot.log on device) if events are polled from a spawned
+        // thread, however large its stack. So eframe runs here directly.
+        // Stack note: the kernel wants an 8 MiB stack (the wasm build links
+        // one in) and this thread's stack is not guaranteed that much;
+        // heavy kernel work should move to worker threads with big stacks
+        // later, rather than moving the event loop off the main thread.
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_inner(app))).is_err() {
+            boot_log("main thread panicked; see PANIC line above");
         }
         // The activity ended; winit's event loop cannot start again in this
         // process, so end it and let the next launch start fresh. `_exit`
