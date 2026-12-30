@@ -60,6 +60,13 @@ mod android {
         pie_just_opened: bool,
         /// The macro slot already cycled by the current long touch.
         long_cycled: Option<usize>,
+        /// Previous launch died before its first frame: show why, once.
+        boot_report: Option<String>,
+        /// Graphics backend this launch runs on ("gles" or "vulkan").
+        backend: &'static str,
+        /// App-private folder, for the boot-state marker.
+        data_dir: Option<PathBuf>,
+        first_frame_done: bool,
     }
 
     impl Shell {
@@ -392,8 +399,29 @@ mod android {
         }
 
         fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+            if !self.first_frame_done {
+                self.first_frame_done = true;
+                // This backend reached a frame: keep it for the next launch.
+                if let Some(dir) = &self.data_dir {
+                    let _ = std::fs::write(dir.join("boot-state.txt"), format!("ok:{}", self.backend));
+                }
+                boot_log(&format!("first frame on {}", self.backend));
+            }
             self.app.draw(ui);
             self.draw_touchpad(ui);
+            if let Some(report) = self.boot_report.clone() {
+                let mut open = true;
+                egui::Window::new("Previous launch crashed")
+                    .open(&mut open)
+                    .collapsible(false)
+                    .show(ui.ctx(), |ui| {
+                        ui.label("The last launch died before its first frame, so this one switched graphics backend. Details (also in Android/data/dev.pawlus.surfacecraft/files/boot.log):");
+                        ui.monospace(&report);
+                    });
+                if !open {
+                    self.boot_report = None;
+                }
+            }
         }
 
         fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
@@ -469,16 +497,41 @@ mod android {
         }
     }
 
+    /// Where boot/crash lines go: app-private folder plus the app-specific
+    /// external folder, which a file manager can open without root
+    /// (Android/data/dev.pawlus.surfacecraft/files/).
+    static LOG_DIRS: std::sync::OnceLock<Vec<PathBuf>> = std::sync::OnceLock::new();
+
+    fn boot_log(line: &str) {
+        log::info!("{line}");
+        if let Some(dirs) = LOG_DIRS.get() {
+            for dir in dirs {
+                use std::io::Write as _;
+                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("boot.log")) {
+                    let _ = writeln!(f, "{line}");
+                }
+            }
+        }
+    }
+
     pub fn run(app: AndroidApp) {
         android_logger::init_once(
             android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("SurfaceCraft"),
         );
-        // A panic on the UI thread otherwise dies silently in logcat under
-        // the runtime's tag; name it ours so a failed start is diagnosable.
+        if let Some(data) = app.internal_data_path() {
+            let mut dirs = vec![data];
+            let external = PathBuf::from("/storage/emulated/0/Android/data/dev.pawlus.surfacecraft/files");
+            if std::fs::create_dir_all(&external).is_ok() {
+                dirs.push(external);
+            }
+            let _ = LOG_DIRS.set(dirs);
+        }
+        // A panic otherwise dies silently in logcat under the runtime's tag;
+        // name it ours and leave it in boot.log where the user can read it.
         std::panic::set_hook(Box::new(|info| {
-            log::error!("SurfaceCraft panicked: {info}");
+            boot_log(&format!("PANIC: {info}"));
         }));
-        log::info!("SurfaceCraft starting");
+        boot_log("SurfaceCraft starting");
         // The kernel wants an 8 MiB stack (the wasm build links one in);
         // NativeActivity's own thread stack is not guaranteed that much, and
         // a stack overflow there kills the process before the first frame.
@@ -486,7 +539,11 @@ mod android {
         let joined = std::thread::Builder::new()
             .name("surfacecraft-main".to_string())
             .stack_size(64 * 1024 * 1024)
-            .spawn(move || run_inner(app));
+            .spawn(move || {
+                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_inner(app))).is_err() {
+                    boot_log("main thread panicked; see PANIC line above");
+                }
+            });
         match joined {
             Ok(handle) => {
                 let _ = handle.join();
@@ -506,15 +563,54 @@ mod android {
     fn run_inner(app: AndroidApp) {
         let data = app.internal_data_path();
         let activity = app.activity_as_ptr();
+        // Backend choice: GLES first on Android — wgpu's Vulkan path dies
+        // before the first frame on the tester's Honor (bootscreen, then
+        // crash, build #5), while GLES 3 covers this viewport easily. The
+        // boot-state marker flips to the other backend automatically if a
+        // launch dies before its first frame, and sticks once one works.
+        let prev =
+            data.as_ref().and_then(|d| std::fs::read_to_string(d.join("boot-state.txt")).ok()).unwrap_or_default();
+        let (backend, backends) = match prev.trim() {
+            "starting:gles" => ("vulkan", wgpu::Backends::VULKAN),
+            "ok:vulkan" => ("vulkan", wgpu::Backends::VULKAN),
+            _ => ("gles", wgpu::Backends::GL),
+        };
+        let boot_report = if prev.trim().starts_with("starting:") {
+            let tail = data
+                .as_ref()
+                .and_then(|d| std::fs::read_to_string(d.join("boot.log")).ok())
+                .map(|log| {
+                    log.lines().rev().take(12).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n")
+                })
+                .unwrap_or_default();
+            Some(format!("previous state: {}\n{tail}", prev.trim()))
+        } else {
+            None
+        };
+        if let Some(d) = &data {
+            let _ = std::fs::write(d.join("boot-state.txt"), format!("starting:{backend}"));
+        }
+        boot_log(&format!("backend: {backend} (previous state: {})", prev.trim()));
+        let mut setup = egui_wgpu::WgpuSetupCreateNew::without_display_handle();
+        setup.instance_descriptor.backends = backends;
         let options = eframe::NativeOptions {
             android_app: Some(app),
             persistence_path: data.as_ref().map(|d| d.join("app.ron")),
+            wgpu_options: egui_wgpu::WgpuConfiguration {
+                wgpu_setup: egui_wgpu::WgpuSetup::CreateNew(setup),
+                ..Default::default()
+            },
             ..Default::default()
         };
+        let shell_data = data.clone();
         let result = eframe::run_native(
             "SurfaceCraft",
             options,
             Box::new(move |cc| {
+                match cc.wgpu_render_state.as_ref() {
+                    Some(rs) => boot_log(&format!("adapter: {:?}", rs.adapter.get_info())),
+                    None => boot_log("no wgpu render state"),
+                }
                 // A fresh install starts at 65% interface scale (the
                 // tester's foldable default); eframe persists the zoom
                 // factor with the window from then on.
@@ -525,7 +621,8 @@ mod android {
                 }
                 cc.egui_ctx.set_zoom_factor(touchpad.zoom);
                 let documents = data.as_deref().map(|d| Documents::new(d, activity));
-                Ok(Box::new(Shell {
+                boot_log("creating app");
+                let shell = Shell {
                     app: SurfaceCraftApp::new(cc),
                     documents,
                     pending_file: None,
@@ -535,11 +632,17 @@ mod android {
                     escape: false,
                     pie_just_opened: false,
                     long_cycled: None,
-                }))
+                    boot_report,
+                    backend,
+                    data_dir: shell_data,
+                    first_frame_done: false,
+                };
+                boot_log("app created, waiting for first frame");
+                Ok(Box::new(shell))
             }),
         );
         if let Err(e) = result {
-            log::error!("SurfaceCraft could not start: {e}");
+            boot_log(&format!("SurfaceCraft could not start: {e}"));
         }
     }
 }

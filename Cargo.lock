@@ -3408,11 +3408,13 @@ dependencies = [
  "android_logger",
  "eframe",
  "egui",
+ "egui-wgpu",
  "jni",
  "libc",
  "log",
  "serde_json",
  "surfacecraft-ui-egui",
+ "wgpu",
  "winit",
 ]
 

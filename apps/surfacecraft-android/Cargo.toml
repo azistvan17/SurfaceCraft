@@ -31,6 +31,8 @@ log.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 surfacecraft-ui-egui.workspace = true
+egui-wgpu.workspace = true
+wgpu.workspace = true
 eframe = { workspace = true, features = ["android-native-activity"] }
 winit = { version = "0.30", default-features = false, features = ["android-native-activity"] }
 jni = "0.22"
