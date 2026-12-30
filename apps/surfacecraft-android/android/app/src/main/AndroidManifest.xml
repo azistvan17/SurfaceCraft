@@ -13,7 +13,6 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="SurfaceCraft"
-        android:extractNativeLibs="true"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
 
         <!-- Configuration changes the app handles itself (by resizing), so
